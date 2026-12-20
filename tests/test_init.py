@@ -38,8 +38,8 @@ async def test_setup_creates_the_expected_entities(hass, mock_api, config_entry)
     assert "dockmon_h1_nextcloud_running" in unique_ids
     assert "dockmon_h1_nextcloud_cpu_percent" in unique_ids
     assert "dockmon_h1_running_containers" in unique_ids
-    # One switch + one binary sensor + four sensors per container, one per host.
-    assert len(unique_ids) == len(CONTAINERS) * 6 + len(HOSTS)
+    # One switch + one update + one binary sensor + four sensors per container, one per host.
+    assert len(unique_ids) == len(CONTAINERS) * 7 + len(HOSTS)
 
 
 async def test_unload_removes_the_coordinator(hass, mock_api, config_entry):

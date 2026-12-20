@@ -13,8 +13,10 @@ from homeassistant.data_entry_flow import FlowResult
 
 from .const import (
     CONF_API_KEY,
+    CONF_INSTALL_WARNED_UPDATES,
     CONF_URL,
     CONF_VERIFY_SSL,
+    DEFAULT_INSTALL_WARNED_UPDATES,
     DEFAULT_VERIFY_SSL,
     DOMAIN,
 )
@@ -87,10 +89,27 @@ async def async_validate(
         return [], {"base": "unknown"}
 
 
+class DockmonOptionsFlow(config_entries.OptionsFlowWithReload):
+    """Options of a DockMon entry; saving them reloads the integration."""
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> FlowResult:
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+        current = self.config_entry.options.get(
+            CONF_INSTALL_WARNED_UPDATES, DEFAULT_INSTALL_WARNED_UPDATES
+        )
+        schema = vol.Schema({vol.Required(CONF_INSTALL_WARNED_UPDATES, default=current): bool})
+        return self.async_show_form(step_id="init", data_schema=schema)
+
+
 class DockmonConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle DockMon config flow."""
 
     VERSION = 2
+
+    @staticmethod
+    def async_get_options_flow(config_entry: config_entries.ConfigEntry) -> DockmonOptionsFlow:
+        return DockmonOptionsFlow()
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None

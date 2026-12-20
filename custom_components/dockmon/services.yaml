@@ -1,0 +1,9 @@
+install_update:
+  target:
+    entity:
+      integration: dockmon
+      domain: update
+  fields:
+    force:
+      selector:
+        boolean:

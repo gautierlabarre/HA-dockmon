@@ -9,6 +9,7 @@ A Home Assistant integration to monitor and control Docker containers via [DockM
 - **Switch** – Start/stop each container directly from HA
 - **Binary sensor** – Running state of each container
 - **Sensors** – CPU %, Memory %, Memory usage (MB), container state
+- **Update** – Image updates DockMon found, installable from Home Assistant
 - Automatic discovery of all hosts and containers
 - Devices survive container recreation (identified by host + container name, not by the Docker ID)
 - Devices of removed containers/hosts are cleaned up automatically
@@ -62,6 +63,49 @@ For each Docker container, the integration creates a **device** with the followi
 | Memory        | Sensor        | Memory usage (%)                          |
 | Memory Usage  | Sensor        | Memory usage (MB)                         |
 | State         | Sensor        | Raw Docker state (`running`, `exited`, …) |
+| Update        | Update        | Installed and latest version of the image |
+
+## Container updates
+
+Each container gets an update entity, so the updates DockMon finds show up in
+Home Assistant's Updates panel. The versions come from DockMon's update check;
+where an image has no version, or the same tag was rebuilt, the image digests
+are shown instead. Installing updates the container to the latest image, the
+same way DockMon's own Update button does, and needs the `containers.update`
+permission on the API key's group.
+
+DockMon's update policies are respected. When a policy **warns** about an
+update, or **blocks** it, the update is still shown but has no Install button,
+and a warning in the log explains why. The `update_policy` and
+`update_policy_reason` attributes show the policy's verdict.
+
+An update the policy warns about can be confirmed from an automation or a
+script with the `dockmon.install_update` action and `force: true`. An update
+the policy blocks is never installed.
+
+The option **Install updates that DockMon's policy warns about** lets Home
+Assistant's own Install do the same. Updates the policy warns about then keep
+their Install button, and when you install one, from the Updates panel or with
+`update.install` in an automation, Home Assistant sends the confirmation
+DockMon asks for. Nothing is installed unless you ask for it. `force` on
+`dockmon.install_update` still overrides the option either way.
+
+```yaml
+alias: Update Nextcloud at night
+triggers:
+  - trigger: time
+    at: "03:30:00"
+conditions:
+  - condition: state
+    entity_id: update.mini_server_nextcloud_update
+    state: "on"
+actions:
+  - action: dockmon.install_update
+    target:
+      entity_id: update.mini_server_nextcloud_update
+    data:
+      force: true
+```
 
 ## Contributing
 

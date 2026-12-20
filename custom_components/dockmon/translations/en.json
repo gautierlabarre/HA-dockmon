@@ -34,5 +34,30 @@
       "already_configured": "This DockMon instance is already configured.",
       "reauth_successful": "DockMon was successfully re-authenticated."
     }
+  },
+  "services": {
+    "install_update": {
+      "name": "Install container update",
+      "description": "Updates a container to the latest image DockMon found, and can confirm an update that DockMon's update policy warns about.",
+      "fields": {
+        "force": {
+          "name": "Force",
+          "description": "Go ahead when DockMon's update policy asks for confirmation. Without it, the integration's option to install updates DockMon's policy warns about decides. An update the policy blocks is never installed."
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "DockMon options",
+        "data": {
+          "install_warned_updates": "Install updates that DockMon's policy warns about"
+        },
+        "data_description": {
+          "install_warned_updates": "When DockMon's update policy warns about an update, it keeps its Install button in Home Assistant, and installing it counts as the confirmation DockMon asks for. This includes automations that call update.install. Updates the policy blocks are never installed."
+        }
+      }
+    }
   }
 }

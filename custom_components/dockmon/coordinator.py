@@ -19,11 +19,15 @@ from .const import (
     API_CONTAINER_RESTART,
     API_CONTAINER_START,
     API_CONTAINER_STOP,
+    API_EXECUTE_UPDATE,
     API_HOSTS,
+    API_UPDATE_STATUS,
+    API_UPDATES_SUMMARY,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_VERIFY_SSL,
     DOMAIN,
     POLL_TIMEOUT,
+    UPDATE_TIMEOUT,
 )
 
 # DockMon separates the two: 401 means the key is invalid or revoked, 403 means
@@ -210,6 +214,40 @@ class DockmonCoordinator(DataUpdateCoordinator):
             raise HomeAssistantError(
                 f"DockMon action '{action}' could not reach {self.url}: {err}"
             ) from err
+
+    async def async_fetch_updates_summary(self) -> set[str]:
+        """`host_id:short_id` keys of the containers DockMon has an update for."""
+        async with self._session().get(
+            f"{self.url}{API_UPDATES_SUMMARY}",
+            headers=self._headers,
+            timeout=aiohttp.ClientTimeout(total=POLL_TIMEOUT),
+        ) as resp:
+            resp.raise_for_status()
+            payload = await resp.json()
+        return set(payload["containers_with_updates"])
+
+    async def async_fetch_update_status(self, host_id: str, container_id: str) -> dict:
+        """DockMon's update status of one container: versions, digests, policy."""
+        url = self.url + API_UPDATE_STATUS.format(host_id=host_id, container_id=container_id)
+        async with self._session().get(
+            url, headers=self._headers, timeout=aiohttp.ClientTimeout(total=POLL_TIMEOUT)
+        ) as resp:
+            resp.raise_for_status()
+            return await resp.json()
+
+    async def async_execute_update(self, host_id: str, container_id: str, force: bool) -> dict:
+        """Update a container to DockMon's latest image; returns DockMon's verdict.
+
+        A policy refusal or a failed update is a 200 with a `status` other than
+        "success", so the caller must read the body.
+        """
+        url = self.url + API_EXECUTE_UPDATE.format(host_id=host_id, container_id=container_id)
+        params = {"force": "true" if force else "false"}
+        async with self._session().post(
+            url, headers=self._headers, params=params, timeout=aiohttp.ClientTimeout(total=UPDATE_TIMEOUT)
+        ) as resp:
+            resp.raise_for_status()
+            return await resp.json()
 
     async def async_missing_capabilities(self) -> tuple[str, ...]:
         """Required capabilities this API key does not have.

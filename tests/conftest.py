@@ -1,4 +1,6 @@
 """Fixtures shared by the DockMon tests."""
+from unittest.mock import AsyncMock, patch
+
 import pytest
 
 from custom_components.dockmon.const import (
@@ -51,6 +53,46 @@ CONTAINERS = [
 def auto_enable_custom_integrations(enable_custom_integrations):
     """Load `custom_components/` in every test."""
     yield
+
+
+@pytest.fixture(autouse=True)
+def skip_update_lookups(request):
+    """Leave out the update platform's background requests unless a test is marked
+    `update_lookups`, so the other tests only mock the endpoints they are about."""
+    if request.node.get_closest_marker("update_lookups"):
+        yield
+        return
+    with patch("custom_components.dockmon.update.UpdateTracker.async_refresh", AsyncMock()):
+        yield
+
+
+NO_UPDATES = {"total_updates": 0, "containers_with_updates": []}
+
+
+def update_status(version: str, digest: str, latest_version: str | None = None, latest_digest: str | None = None) -> dict:
+    """An /update-status answer; a latest version means DockMon has an update."""
+    update_available = latest_version is not None or latest_digest is not None
+    return {
+        "status": "checked",
+        "update_available": update_available,
+        "current_image": "image:tag",
+        "current_digest": digest,
+        "current_version": version,
+        "latest_image": "image:tag",
+        "latest_digest": latest_digest if update_available else digest,
+        "latest_version": latest_version if update_available else version,
+        "floating_tag_mode": "exact",
+        "last_checked_at": "2026-12-20T03:00:00Z",
+        "auto_update_enabled": False,
+        "update_policy": None,
+        "validation_info": None,
+        "is_compose_container": False,
+        "skip_compose_enabled": True,
+        "changelog_url": None,
+        "changelog_source": None,
+        "registry_page_url": None,
+        "registry_page_source": None,
+    }
 
 
 ALL_CAPABILITIES = {
