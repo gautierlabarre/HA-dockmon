@@ -6,7 +6,7 @@ import time
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers import device_registry as dr, entity_registry as er, issue_registry as ir
 
 from .config_flow import unique_id_for
 from .const import (
@@ -23,6 +23,7 @@ from .coordinator import (
     host_is_online,
     legacy_container_keys,
 )
+from .events import async_fire_new_events, missing_events_view_issue_id
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -195,6 +196,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         config_entry=entry,
     )
     await coordinator.async_config_entry_first_refresh()
+    # Raised again on the next poll if the API key still lacks events.view.
+    ir.async_delete_issue(hass, DOMAIN, missing_events_view_issue_id(entry))
 
     # Keyed by device registry ID: when each device was first seen missing.
     missing_since: dict[str, float] = {}
@@ -205,11 +208,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     _prune_stale_devices(hass, entry, coordinator, missing_since)
 
     @callback
-    def _sync_registry() -> None:
+    def _on_update() -> None:
         _register_host_devices(hass, entry, coordinator)
         _prune_stale_devices(hass, entry, coordinator, missing_since)
+        # Listeners also run after a failed poll; DockMon is likely unreachable then.
+        if coordinator.last_update_success:
+            entry.async_create_background_task(
+                hass, async_fire_new_events(hass, entry, coordinator), "dockmon events"
+            )
 
-    entry.async_on_unload(coordinator.async_add_listener(_sync_registry))
+    entry.async_on_unload(coordinator.async_add_listener(_on_update))
 
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

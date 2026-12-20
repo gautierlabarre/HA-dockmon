@@ -53,6 +53,8 @@ def auto_enable_custom_integrations(enable_custom_integrations):
     yield
 
 
+NO_EVENTS = {"events": [], "total_count": 0, "limit": 500, "offset": 0, "has_more": False}
+
 ALL_CAPABILITIES = {
     "capabilities": ["hosts.view", "containers.view", "containers.operate"]
 }
@@ -64,6 +66,7 @@ def mock_api(aioclient_mock):
     aioclient_mock.get(f"{URL}/api/hosts", json=HOSTS)
     aioclient_mock.get(f"{URL}/api/containers", json=CONTAINERS)
     aioclient_mock.get(f"{URL}/api/v2/auth/me", json=ALL_CAPABILITIES)
+    aioclient_mock.get(f"{URL}/api/events", json=NO_EVENTS)
     return aioclient_mock
 
 

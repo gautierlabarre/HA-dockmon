@@ -1,9 +1,10 @@
 """DockMon DataUpdateCoordinator."""
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import aiohttp
 from homeassistant.config_entries import ConfigEntry
@@ -19,10 +20,12 @@ from .const import (
     API_CONTAINER_RESTART,
     API_CONTAINER_START,
     API_CONTAINER_STOP,
+    API_EVENTS,
     API_HOSTS,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_VERIFY_SSL,
     DOMAIN,
+    EVENTS_PAGE_SIZE,
     POLL_TIMEOUT,
 )
 
@@ -35,6 +38,8 @@ NOT_FOUND = 404
 
 # What the integration needs to poll and to drive the switches.
 REQUIRED_CAPABILITIES = ("hosts.view", "containers.view", "containers.operate")
+# Optional: without it there are no DockMon events or device triggers.
+EVENTS_CAPABILITY = "events.view"
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -121,6 +126,12 @@ class DockmonCoordinator(DataUpdateCoordinator):
         self.api_key = api_key
         self.verify_ssl = verify_ssl
         self._headers = {"Authorization": f"Bearer {api_key}"}
+        # Events are read from this timestamp on; it starts at setup, so history is not replayed.
+        self._events_since = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+        # DockMon's start_date is inclusive: events at the cursor timestamp that were already fired.
+        self._fired_at_cursor: set[int] = set()
+        self._events_enabled = True
+        self._events_lock = asyncio.Lock()
         super().__init__(
             hass,
             _LOGGER,
@@ -185,6 +196,68 @@ class DockmonCoordinator(DataUpdateCoordinator):
             "containers": containers,
             "containers_by_key": containers_by_key,
         }
+
+    async def async_fetch_new_events(self) -> list[dict]:
+        """Events DockMon logged since the previous call, oldest first.
+
+        Optional on top of the inventory poll: a failure skips this round and the
+        next call picks up from the same point, so nothing is lost or repeated.
+        """
+        async with self._events_lock:
+            if not self._events_enabled:
+                return []
+            try:
+                events = await self._async_events_since(self._session(), self._events_since)
+            except aiohttp.ClientResponseError as err:
+                if err.status != FORBIDDEN:
+                    _LOGGER.debug("Fetching DockMon events failed: %s %s", err.status, err.message)
+                    return []
+                _LOGGER.warning(
+                    "The DockMon API key's group lacks %s, so DockMon events and device "
+                    "triggers are off. Grant it and reload the integration to turn them on",
+                    EVENTS_CAPABILITY,
+                )
+                self._events_enabled = False
+                return []
+            except (aiohttp.ClientError, TimeoutError) as err:
+                _LOGGER.debug("Fetching DockMon events failed: %s", err)
+                return []
+            return self._advance_event_cursor(events)
+
+    @property
+    def events_enabled(self) -> bool:
+        """False once DockMon refused the events because the key lacks events.view."""
+        return self._events_enabled
+
+    def _advance_event_cursor(self, events: list[dict]) -> list[dict]:
+        """Drop events already fired and move the cursor past the rest."""
+        new_events = [e for e in events if e["id"] not in self._fired_at_cursor]
+        if not new_events:
+            return []
+        new_events.sort(key=lambda e: (e["timestamp"], e["id"]))
+        latest = new_events[-1]["timestamp"]
+        self._events_since = latest
+        self._fired_at_cursor = {e["id"] for e in events if e["timestamp"] == latest}
+        return new_events
+
+    async def _async_events_since(self, session: aiohttp.ClientSession, start_date: str) -> list[dict]:
+        """Every event from start_date on, across as many pages as DockMon needs."""
+        events: list[dict] = []
+        offset = 0
+        while True:
+            params = {"start_date": start_date, "limit": EVENTS_PAGE_SIZE, "offset": offset}
+            async with session.get(
+                f"{self.url}{API_EVENTS}",
+                headers=self._headers,
+                params=params,
+                timeout=aiohttp.ClientTimeout(total=POLL_TIMEOUT),
+            ) as resp:
+                resp.raise_for_status()
+                page = await resp.json()
+            events.extend(page["events"])
+            if not page["has_more"]:
+                return events
+            offset += EVENTS_PAGE_SIZE
 
     async def async_container_action(self, host_id: str, container_id: str, action: str) -> None:
         """Perform a container action: start, stop, restart."""

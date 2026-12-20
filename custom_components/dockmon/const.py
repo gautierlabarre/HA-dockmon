@@ -27,6 +27,12 @@ API_CONTAINERS = "/api/containers"
 API_CONTAINER_START = "/api/hosts/{host_id}/containers/{container_id}/start"
 API_CONTAINER_STOP = "/api/hosts/{host_id}/containers/{container_id}/stop"
 API_CONTAINER_RESTART = "/api/hosts/{host_id}/containers/{container_id}/restart"
+API_EVENTS = "/api/events"
+# DockMon's largest page; a busy minute can still need several pages.
+EVENTS_PAGE_SIZE = 500
+
+# Fired on the Home Assistant bus for every new DockMon event.
+EVENT_DOCKMON = f"{DOMAIN}_event"
 
 CONTAINER_STATE_RUNNING = "running"
 CONTAINER_STATE_STOPPED = "exited"
