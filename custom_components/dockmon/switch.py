@@ -8,9 +8,7 @@ from typing import Any
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.event import async_call_later
 
 from .const import CONTAINER_STATE_RUNNING, DOMAIN
 from .coordinator import DockmonCoordinator
@@ -70,25 +68,6 @@ class DockmonContainerSwitch(DockmonContainerEntity, SwitchEntity):
             "ports": c.get("ports", []),
             "restart_policy": c.get("restart_policy"),
         }
-
-    async def _async_do(self, action: str) -> None:
-        container_id = self._container_id
-        if container_id is None:
-            raise HomeAssistantError(
-                f"Container '{self._container_name}' is no longer reported by DockMon"
-            )
-        await self.coordinator.async_container_action(self._host_id, container_id, action)
-        await self.coordinator.async_request_refresh()
-
-        async def _refresh_again(_now) -> None:
-            """Docker takes a moment to settle; poll once more after the fact.
-
-            Must stay a coroutine function: `async_call_later` runs a plain
-            callable in the executor, and touching hass from there is unsafe.
-            """
-            await self.coordinator.async_request_refresh()
-
-        async_call_later(self.hass, 4, _refresh_again)
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         await self._async_do("start")

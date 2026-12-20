@@ -1,7 +1,7 @@
 """Constants for the DockMon integration."""
 
 DOMAIN = "dockmon"
-PLATFORMS = ["switch", "sensor", "binary_sensor"]
+PLATFORMS = ["switch", "sensor", "binary_sensor", "button"]
 
 CONF_URL = "url"
 CONF_API_KEY = "api_key"

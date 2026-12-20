@@ -7,6 +7,7 @@ A Home Assistant integration to monitor and control Docker containers via [DockM
 ## Features
 
 - **Switch** – Start/stop each container directly from HA
+- **Button** – Restart each container
 - **Binary sensor** – Running state of each container
 - **Sensors** – CPU %, Memory %, Memory usage (MB), container state
 - Automatic discovery of all hosts and containers
@@ -57,11 +58,28 @@ For each Docker container, the integration creates a **device** with the followi
 | Entity        | Type          | Description                               |
 | ------------- | ------------- | ----------------------------------------- |
 | (device name) | Switch        | Start / stop the container                |
+| Restart       | Button        | Restart the container                     |
 | Running       | Binary sensor | `on` when container is running            |
 | CPU           | Sensor        | CPU usage (%)                             |
 | Memory        | Sensor        | Memory usage (%)                          |
 | Memory Usage  | Sensor        | Memory usage (MB)                         |
 | State         | Sensor        | Raw Docker state (`running`, `exited`, …) |
+
+## Restarting a container
+
+Press the **Restart** button on the container's device, or use it in an
+automation or script with `button.press`. A stopped container is started.
+
+```yaml
+alias: Restart Jellyfin at night
+triggers:
+  - trigger: time
+    at: "04:00:00"
+actions:
+  - action: button.press
+    target:
+      entity_id: button.mini_server_jellyfin_restart
+```
 
 ## Contributing
 

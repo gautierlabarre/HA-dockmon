@@ -1,7 +1,9 @@
 """Shared entity base for DockMon container entities."""
 from __future__ import annotations
 
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity import DeviceInfo
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
@@ -49,3 +51,22 @@ class DockmonContainerEntity(CoordinatorEntity[DockmonCoordinator]):
     @property
     def available(self) -> bool:
         return super().available and self._container is not None
+
+    async def _async_do(self, action: str) -> None:
+        container_id = self._container_id
+        if container_id is None:
+            raise HomeAssistantError(
+                f"Container '{self._container_name}' is no longer reported by DockMon"
+            )
+        await self.coordinator.async_container_action(self._host_id, container_id, action)
+        await self.coordinator.async_request_refresh()
+
+        async def _refresh_again(_now) -> None:
+            """Docker takes a moment to settle; poll once more after the fact.
+
+            Must stay a coroutine function: `async_call_later` runs a plain
+            callable in the executor, and touching hass from there is unsafe.
+            """
+            await self.coordinator.async_request_refresh()
+
+        async_call_later(self.hass, 4, _refresh_again)
