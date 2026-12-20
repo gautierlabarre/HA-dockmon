@@ -1,6 +1,7 @@
 """Shared entity base for DockMon container entities."""
 from __future__ import annotations
 
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -42,9 +43,17 @@ class DockmonContainerEntity(CoordinatorEntity[DockmonCoordinator]):
             manufacturer="Docker",
             model=image,
             sw_version=image.split(":")[-1] if ":" in image else None,
-            via_device=(DOMAIN, self._host_id),
+            via_device_id=self._host_device_id(),
             configuration_url=self.coordinator.url,
         )
+
+    def _host_device_id(self) -> str | None:
+        """Registry ID of the host's device; setup registers host devices before any entity."""
+        host_device = dr.async_get(self.hass).async_get_device_by_identifier(
+            (DOMAIN, self._host_id), self.coordinator.config_entry.entry_id
+        )
+        # An unknown host gives no parent link, as the identifier did before.
+        return host_device.id if host_device else None
 
     @property
     def available(self) -> bool:

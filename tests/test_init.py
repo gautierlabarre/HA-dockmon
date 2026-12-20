@@ -28,6 +28,19 @@ async def test_setup_creates_host_and_container_devices(hass, mock_api, config_e
     assert container.via_device_id == host.id
 
 
+async def test_container_devices_link_to_their_host_without_deprecated_parameters(
+    hass, mock_api, config_entry, caplog
+):
+    await _setup(hass, config_entry)
+
+    dev_reg = dr.async_get(hass)
+    host = dev_reg.async_get_device_by_identifier((DOMAIN, "h1"), config_entry.entry_id)
+    for name in ("h1_nextcloud", "h1_jellyfin"):
+        container = dev_reg.async_get_device_by_identifier((DOMAIN, name), config_entry.entry_id)
+        assert container.via_device_id == host.id
+    assert "deprecated" not in caplog.text
+
+
 async def test_setup_creates_the_expected_entities(hass, mock_api, config_entry):
     await _setup(hass, config_entry)
 
